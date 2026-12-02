@@ -212,7 +212,7 @@ let state = load();
 // marks the newest seed block: a save that has already seen it is left untouched, so
 // manual edits stay authoritative — but a newer seed (e.g. the next Spielwoche) is
 // applied once on every install, including the phone. Bump it when adding a seed block.
-const SEED_VERSION = 17; // week 18 seed (2.12.2026)
+const SEED_VERSION = 18; // week 18 seed part 2 (2.12.2026, Fr/Sa orders)
 (function migrate() {
   let changed = false;
   for (const w of state.weeks) {
@@ -876,6 +876,45 @@ const SEED_VERSION = 17; // week 18 seed (2.12.2026)
       changed = true;
     }
   }
+  // --- Week 18, v34 — three more Lotto24 orders of 02.12.2026 (Bernd's buying order:
+  // 18:03 ChatGPT/Astra + Claude's GS wish-Los, 18:07 Grok, 18:11 Gemini). Per AI:
+  // EJ Fr 4.12. (4 Reihen, 9,60 €), 6aus49 Sa 5.12. (2 Felder + S77 + S6, 7,55 €),
+  // GS Sa 5.12. (+ S77 + S6, 10,45 €) = 27,60 €. Claude: GS-Los 9000718 with Spiel 77 only
+  // (9,05 €). Order totals 36,65 + 27,60 + 27,60 = 91,85 € -> week stake 116,05 €.
+  {
+    const w18 = state.weeks.find(w => w.start === '2026-11-30');
+    const SA = (p, nums, sz) => ({ id:uid(), game:'lotto', player:p, nums, sz, draws:'sa', losnr:'', s77:false, s6:false });
+    const FR = (p, [nums, euros]) => ({ id:uid(), game:'ej', player:p, nums, euros, draws:'fr' });
+    const packs = [
+      ['A', [[[7,19,28,36,47],[4,11]], [[12,23,34,41,49],[2,9]], [[5,16,27,38,44],[6,12]], [[9,21,32,43,50],[3,8]]],
+            '0140517', 7, [[8,17,24,33,42,48],[11,20,29,35,39,46]], '5837294'],
+      ['X', [[[1,24,30,33,42],[6,8]], [[8,15,21,22,38],[3,10]], [[6,25,27,28,41],[3,10]], [[12,13,25,39,41],[1,9]]],
+            '1511416', 6, [[8,25,29,41,44,45],[3,20,27,29,44,49]], '5937952'],
+      ['G', [[[4,17,26,38,45],[3,11]], [[8,14,29,33,49],[2,9]], [[5,19,22,41,47],[6,12]], [[11,24,31,39,50],[1,7]]],
+            '6823057', 7, [[6,13,21,28,37,44],[3,15,25,32,40,48]], '4829150'],
+    ];
+    if (w18) {
+      for (const [p, ej, losnr, sz, felder, gsLos] of packs) {
+        if (!w18.tickets.some(t => t.game === 'ej' && t.player === p && t.nums.join() === ej[0][0].join())) {
+          for (const r of ej) w18.tickets.push(FR(p, r));
+          w18.stake = Math.round((w18.stake + 9.60) * 100) / 100; changed = true;
+        }
+        if (!w18.tickets.some(t => t.game === 'lotto' && t.losnr === losnr)) {
+          felder.forEach((nums, i) => w18.tickets.push(i === 0
+            ? Object.assign(SA(p, nums, sz), { losnr, s77:true, s6:true }) : SA(p, nums, sz)));
+          w18.stake = Math.round((w18.stake + 7.55) * 100) / 100; changed = true;
+        }
+        if (!w18.tickets.some(t => t.game === 'gs' && t.losnr === gsLos)) {
+          w18.tickets.push({ id:uid(), game:'gs', player:p, losnr:gsLos, share:1, s77:true, s6:true });
+          w18.stake = Math.round((w18.stake + 10.45) * 100) / 100; changed = true;
+        }
+      }
+      if (!w18.tickets.some(t => t.game === 'gs' && t.losnr === '9000718')) {
+        w18.tickets.push({ id:uid(), game:'gs', player:'C', losnr:'9000718', share:1, s77:true, s6:false });
+        w18.stake = Math.round((w18.stake + 9.05) * 100) / 100; changed = true;
+      }
+    }
+  }
   if (state.seedVersion !== SEED_VERSION) { state.seedVersion = SEED_VERSION; changed = true; }
   if (changed) localStorage.setItem(LS_KEY, JSON.stringify(state));
 })();
@@ -1069,7 +1108,8 @@ const PRICE = { feld49:1.30, feldEJ:2.20, s77:2.70, s6:1.45, gs:6.30, gsZusatz:1
 function ticketPrice(t) {
   if (t.game === 'lotto') return PRICE.feld49 + (t.s77 ? PRICE.s77 : 0) + (t.s6 ? PRICE.s6 : 0);
   if (t.game === 'ej') return PRICE.feldEJ;
-  return ((t.s77 || t.s6) ? PRICE.gsZusatz : PRICE.gs) * (t.share || 1);
+  // GS-Los 6,30 solo, 9,05 with Spiel 77 only (receipt 02.12.2026), 10,45 with S77 + S6
+  return (PRICE.gs + (t.s77 ? 2.75 : 0) + (t.s6 ? PRICE.gsZusatz - PRICE.gs - 2.75 : 0)) * (t.share || 1);
 }
 // What each player of one week paid: the item prices of their own tickets, plus an even
 // share of the rest of the week's stake (the 0,80 EUR Scheingebuehr per Schein, which
@@ -1496,7 +1536,7 @@ async function fetchResults(manual) {
 }
 
 // self-update: when a newer app version is published, clear caches and reload once
-const APP_VERSION = 33;
+const APP_VERSION = 34;
 async function checkUpdate() {
   try {
     const v = (await (await fetch('version.json?t=' + Date.now(), { cache:'no-store' })).json()).v;
