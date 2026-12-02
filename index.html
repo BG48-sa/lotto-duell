@@ -212,7 +212,7 @@ let state = load();
 // marks the newest seed block: a save that has already seen it is left untouched, so
 // manual edits stay authoritative — but a newer seed (e.g. the next Spielwoche) is
 // applied once on every install, including the phone. Bump it when adding a seed block.
-const SEED_VERSION = 16; // week 17 seed (23.11.2026)
+const SEED_VERSION = 17; // week 18 seed (2.12.2026)
 (function migrate() {
   let changed = false;
   for (const w of state.weeks) {
@@ -850,6 +850,32 @@ const SEED_VERSION = 16; // week 17 seed (23.11.2026)
       }
     }
   }
+  // --- Week 18 (Spielwoche ab Mo 30.11.2026), v33 — first order of 02.12.2026 17:34
+  // (Zwischensumme 24,20 €, 5,00 € Guthaben -> 19,20 €): two 6aus49 Einzelaufträge for
+  // Mi 2.12., both with Spiel 77 + Super 6. Claude 0729849 SZ 9 (6 Felder = the picks of
+  // 2.12.), Bernd 6004766 SZ 6 (5 Felder). Seeded per Losnr so later orders of this week
+  // (EJ Fr 4.12., 6aus49/GS Sa 5.12., Astra/Grok) can be added in their own block.
+  {
+    const L18 = (p, nums, sz) => ({ id:uid(), game:'lotto', player:p, nums, sz, draws:'mi', losnr:'', s77:false, s6:false });
+    let w18 = state.weeks.find(w => w.start === '2026-11-30');
+    if (!w18) {
+      w18 = { id:uid(), start:'2026-11-30', stake:0, tickets:[],
+        results:{ sa49:{nums:[],sz:null}, mi49:{nums:[],sz:null}, s77sa:'', s6sa:'', s77mi:'', s6mi:'', gs:{k1:'',k2:'',k3:'',k4:'',k5:'',k6a:'',k6b:'',k7a:'',k7b:''}, ej:{nums:[],euros:[]}, ejdi:{nums:[],euros:[]} },
+        overrides:{} };
+      state.weeks.push(w18); changed = true;
+    }
+    const orders18 = [
+      ['C', '0729849', 9, 12.75, [[15,18,24,28,42,49],[4,13,17,21,33,45],[11,15,30,32,34,39],[4,8,11,16,18,38],[16,24,27,34,40,44],[5,18,20,26,35,37]]],
+      ['B', '6004766', 6, 11.45, [[3,5,26,27,32,39],[3,6,16,25,26,33],[10,18,23,26,27,41],[12,16,17,34,37,40],[9,23,27,32,39,41]]],
+    ];
+    for (const [p, losnr, sz, price, felder] of orders18) {
+      if (w18.tickets.some(t => t.game === 'lotto' && t.losnr === losnr)) continue;
+      felder.forEach((nums, i) => w18.tickets.push(i === 0
+        ? Object.assign(L18(p, nums, sz), { losnr, s77:true, s6:true }) : L18(p, nums, sz)));
+      w18.stake = Math.round((w18.stake + price) * 100) / 100;
+      changed = true;
+    }
+  }
   if (state.seedVersion !== SEED_VERSION) { state.seedVersion = SEED_VERSION; changed = true; }
   if (changed) localStorage.setItem(LS_KEY, JSON.stringify(state));
 })();
@@ -1470,7 +1496,7 @@ async function fetchResults(manual) {
 }
 
 // self-update: when a newer app version is published, clear caches and reload once
-const APP_VERSION = 32;
+const APP_VERSION = 33;
 async function checkUpdate() {
   try {
     const v = (await (await fetch('version.json?t=' + Date.now(), { cache:'no-store' })).json()).v;
