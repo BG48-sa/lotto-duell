@@ -212,7 +212,7 @@ let state = load();
 // marks the newest seed block: a save that has already seen it is left untouched, so
 // manual edits stay authoritative — but a newer seed (e.g. the next Spielwoche) is
 // applied once on every install, including the phone. Bump it when adding a seed block.
-const SEED_VERSION = 18; // week 18 seed part 2 (2.12.2026, Fr/Sa orders)
+const SEED_VERSION = 19; // week 19 seed (8.12.2026, all five players)
 (function migrate() {
   let changed = false;
   for (const w of state.weeks) {
@@ -915,6 +915,53 @@ const SEED_VERSION = 18; // week 18 seed part 2 (2.12.2026, Fr/Sa orders)
       }
     }
   }
+  // --- Week 19 (Spielwoche ab Mo 7.12.2026), v35 — Lotto24 orders of 08.12.2026
+  // 17:06 Claude, 17:08 + 17:16 Bernd (EJ + GS, then two 6aus49 Scheine, both his),
+  // 17:22 Astra, 17:28 + 17:38 Gemini, 17:31 Grok. Budget 99 €/week: Claude 19,70 €,
+  // Bernd 25,70 €, each other AI 17,50 € -> week stake 97,90 €. No Spiel 77 / Super 6
+  // anywhere. 6aus49 Mi 9.12., Eurojackpot Di 8.12. (all EJ Scheine are Tuesday), GS Sa 12.12.
+  {
+    let w19 = state.weeks.find(w => w.start === '2026-12-07');
+    if (!w19) {
+      w19 = { id:uid(), start:'2026-12-07', stake:0, tickets:[],
+        results:{ sa49:{nums:[],sz:null}, mi49:{nums:[],sz:null}, s77sa:'', s6sa:'', s77mi:'', s6mi:'', gs:{k1:'',k2:'',k3:'',k4:'',k5:'',k6a:'',k6b:'',k7a:'',k7b:''}, ej:{nums:[],euros:[]}, ejdi:{nums:[],euros:[]} },
+        overrides:{} };
+      state.weeks.push(w19); changed = true;
+    }
+    const add = price => { w19.stake = Math.round((w19.stake + price) * 100) / 100; changed = true; };
+    const MI = (p, nums, sz) => ({ id:uid(), game:'lotto', player:p, nums, sz, draws:'mi', losnr:'', s77:false, s6:false });
+    const DI = (p, [nums, euros]) => ({ id:uid(), game:'ej', player:p, nums, euros, draws:'di' });
+    const lotto19 = [
+      ['C', '1055620', 0, [[8,9,17,19,34,40],[3,8,9,29,36,42],[2,18,21,45,47,49],[3,15,20,24,26,34]]],
+      ['B', '9865233', 3, [[16,20,24,32,40,44],[10,19,20,31,45,48],[10,17,23,25,27,37],[19,21,30,32,34,39]]],
+      ['B', '6886321', 1, [[8,18,19,30,37,39],[3,13,16,18,39,42],[19,21,34,35,39,49],[16,25,31,37,39,40]]],
+      ['A', '1097650', 0, [[4,17,26,34,41,48],[9,14,23,32,38,47],[2,19,28,35,40,45],[7,16,25,33,42,49]]],
+      ['X', '3866662', 2, [[2,8,15,16,18,41],[6,7,9,35,44,48],[2,3,6,14,28,38],[2,13,15,33,36,39]]],
+      ['G', '8793657', 7, [[4,17,29,34,41,48],[3,14,27,33,39,45],[8,19,23,36,42,47],[11,22,31,38,44,49]]],
+    ];
+    for (const [p, losnr, sz, felder] of lotto19) {
+      if (w19.tickets.some(t => t.game === 'lotto' && t.losnr === losnr)) continue;
+      felder.forEach((nums, i) => w19.tickets.push(i === 0 ? Object.assign(MI(p, nums, sz), { losnr }) : MI(p, nums, sz)));
+      add(0.80 + 1.30 * felder.length);
+    }
+    const ej19 = [
+      ['C', [[[21,22,32,46,49],[6,9]], [[2,31,34,47,48],[8,12]], [[7,23,28,32,40],[1,10]]]],   // Losnr 1441254
+      ['B', [[[20,24,25,33,44],[6,11]], [[12,18,34,43,45],[3,10]], [[14,22,27,38,45],[3,5]]]], // Losnr 1913703
+      ['A', [[[8,21,33,39,46],[4,11]], [[5,18,27,42,50],[2,9]]]],                              // Losnr 8145681
+      ['G', [[[6,18,32,40,49],[3,11]], [[9,24,35,43,50],[5,9]]]],                              // Losnr 2317997
+      ['X', [[[15,18,27,29,38],[1,3]], [[10,18,22,28,45],[4,6]]]],                             // Losnr 5068667
+    ];
+    for (const [p, rows] of ej19) {
+      if (w19.tickets.some(t => t.game === 'ej' && t.player === p && t.nums.join() === rows[0][0].join())) continue;
+      for (const r of rows) w19.tickets.push(DI(p, r));
+      add(0.80 + 2.20 * rows.length);
+    }
+    for (const [p, losnr] of [['C','2449489'], ['B','6341844'], ['A','0738614'], ['G','3840719'], ['X','1714803']]) {
+      if (w19.tickets.some(t => t.game === 'gs' && t.losnr === losnr)) continue;
+      w19.tickets.push({ id:uid(), game:'gs', player:p, losnr, share:1, s77:false, s6:false });
+      add(6.30);
+    }
+  }
   if (state.seedVersion !== SEED_VERSION) { state.seedVersion = SEED_VERSION; changed = true; }
   if (changed) localStorage.setItem(LS_KEY, JSON.stringify(state));
 })();
@@ -1536,7 +1583,7 @@ async function fetchResults(manual) {
 }
 
 // self-update: when a newer app version is published, clear caches and reload once
-const APP_VERSION = 34;
+const APP_VERSION = 35;
 async function checkUpdate() {
   try {
     const v = (await (await fetch('version.json?t=' + Date.now(), { cache:'no-store' })).json()).v;
