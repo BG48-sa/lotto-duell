@@ -212,7 +212,7 @@ let state = load();
 // marks the newest seed block: a save that has already seen it is left untouched, so
 // manual edits stay authoritative — but a newer seed (e.g. the next Spielwoche) is
 // applied once on every install, including the phone. Bump it when adding a seed block.
-const SEED_VERSION = 19; // week 19 seed (8.12.2026, all five players)
+const SEED_VERSION = 20; // week 20 seed (15.12.2026, all five players)
 (function migrate() {
   let changed = false;
   for (const w of state.weeks) {
@@ -962,6 +962,47 @@ const SEED_VERSION = 19; // week 19 seed (8.12.2026, all five players)
       add(6.30);
     }
   }
+  // --- Week 20 (Spielwoche ab Mo 14.12.2026), v36 — Lotto24 orders of 15.12.2026
+  // 18:04 + 18:11 Claude then Bernd (25,40 EUR each; their 6aus49 Scheine play Mi AND Sa,
+  // 11,70 EUR per Schein), 18:17 Astra, 18:25 Gemini, 18:30 Grok (17,50 EUR each).
+  // 6aus49 Mi 16.12. (+ Sa 19.12.), Eurojackpot Fr 18.12., GS Sa 19.12. No Spiel 77 / Super 6.
+  {
+    let w20 = state.weeks.find(w => w.start === '2026-12-14');
+    if (!w20) {
+      w20 = { id:uid(), start:'2026-12-14', stake:0, tickets:[],
+        results:{ sa49:{nums:[],sz:null}, mi49:{nums:[],sz:null}, s77sa:'', s6sa:'', s77mi:'', s6mi:'', gs:{k1:'',k2:'',k3:'',k4:'',k5:'',k6a:'',k6b:'',k7a:'',k7b:''}, ej:{nums:[],euros:[]}, ejdi:{nums:[],euros:[]} },
+        overrides:{} };
+      state.weeks.push(w20); changed = true;
+    }
+    const add = price => { w20.stake = Math.round((w20.stake + price) * 100) / 100; changed = true; };
+    const lotto20 = [
+      ['C', '5818193', 3, 'beide', 11.70, [[13,14,24,26,28,36],[2,10,13,18,25,37],[18,20,27,31,34,37],[5,14,17,21,26,39]]],
+      ['B', '6304108', 8, 'beide', 11.70, [[13,24,31,32,38,40],[10,24,25,27,37,39],[11,12,17,18,27,31],[13,24,27,34,40,45]]],
+      ['A', '1754726', 6, 'mi', 6.00, [[4,13,22,31,38,47],[7,16,25,34,41,49],[2,11,19,28,36,44],[9,17,23,32,39,46]]],
+      ['G', '1436367', 7, 'mi', 6.00, [[4,15,23,31,38,46],[2,11,19,27,34,42],[7,14,21,29,36,48],[5,13,25,33,41,49]]],
+    ];
+    for (const [p, losnr, sz, draws, price, felder] of lotto20) {
+      if (w20.tickets.some(t => t.game === 'lotto' && t.losnr === losnr)) continue;
+      felder.forEach((nums, i) => w20.tickets.push({ id:uid(), game:'lotto', player:p, nums, sz, draws, losnr: i === 0 ? losnr : '', s77:false, s6:false }));
+      add(price);
+    }
+    const ej20 = [
+      ['C', [[[13,19,41,42,50],[8,10]], [[4,14,21,27,38],[7,10]], [[1,8,14,31,39],[1,6]]]],   // Losnr 2080162
+      ['B', [[[14,28,32,38,44],[6,8]], [[19,28,30,33,37],[3,7]], [[12,19,28,32,45],[4,8]]]],  // Losnr 4615316
+      ['G', [[[6,17,24,35,47],[3,9]], [[9,18,28,39,44],[5,11]]]],                             // Losnr 4963880
+      ['X', [[[2,5,10,20,28],[2,8]], [[15,17,24,28,39],[3,11]]]],                             // Losnr 4594167
+    ];
+    for (const [p, rows] of ej20) {
+      if (w20.tickets.some(t => t.game === 'ej' && t.player === p && t.nums.join() === rows[0][0].join())) continue;
+      for (const [nums, euros] of rows) w20.tickets.push({ id:uid(), game:'ej', player:p, nums, euros, draws:'fr' });
+      add(0.80 + 2.20 * rows.length);
+    }
+    for (const [p, losnr] of [['C','8749541'], ['B','4518891'], ['A','5831947'], ['G','4829163'], ['X','1237651']]) {
+      if (w20.tickets.some(t => t.game === 'gs' && t.losnr === losnr)) continue;
+      w20.tickets.push({ id:uid(), game:'gs', player:p, losnr, share:1, s77:false, s6:false });
+      add(6.30);
+    }
+  }
   if (state.seedVersion !== SEED_VERSION) { state.seedVersion = SEED_VERSION; changed = true; }
   if (changed) localStorage.setItem(LS_KEY, JSON.stringify(state));
 })();
@@ -1153,7 +1194,8 @@ function esc(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&
 // Lotto24 price model, derived from the Spielquittungen (matches weeks 3-7 to the cent)
 const PRICE = { feld49:1.30, feldEJ:2.20, s77:2.70, s6:1.45, gs:6.30, gsZusatz:10.45 };
 function ticketPrice(t) {
-  if (t.game === 'lotto') return PRICE.feld49 + (t.s77 ? PRICE.s77 : 0) + (t.s6 ? PRICE.s6 : 0);
+  // a Mi + Sa Schein costs each Feld (and Zusatzlotterie) once per draw
+  if (t.game === 'lotto') return (PRICE.feld49 + (t.s77 ? PRICE.s77 : 0) + (t.s6 ? PRICE.s6 : 0)) * (t.draws === 'beide' ? 2 : 1);
   if (t.game === 'ej') return PRICE.feldEJ;
   // GS-Los 6,30 solo, 9,05 with Spiel 77 only (receipt 02.12.2026), 10,45 with S77 + S6
   return (PRICE.gs + (t.s77 ? 2.75 : 0) + (t.s6 ? PRICE.gsZusatz - PRICE.gs - 2.75 : 0)) * (t.share || 1);
@@ -1583,7 +1625,7 @@ async function fetchResults(manual) {
 }
 
 // self-update: when a newer app version is published, clear caches and reload once
-const APP_VERSION = 35;
+const APP_VERSION = 36;
 async function checkUpdate() {
   try {
     const v = (await (await fetch('version.json?t=' + Date.now(), { cache:'no-store' })).json()).v;
