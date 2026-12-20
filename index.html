@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#151322">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
-<title>Lotto-Duell · 5 Spieler</title>
+<title>Lotto-Duell · 6 Spieler</title>
 <style>
 * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
 :root {
@@ -54,6 +54,7 @@ body { background:var(--bg); color:var(--text); font-family:-apple-system,BlinkM
 .badge.a { background:rgba(74,222,128,.16); color:var(--green); }
 .badge.g { background:rgba(192,132,252,.18); color:#c084fc; }
 .badge.x { background:rgba(226,232,240,.16); color:#e2e8f0; }
+.badge.m { background:rgba(244,114,182,.16); color:#f472b6; }
 .badge.n { background:var(--s3); color:var(--muted); }
 
 /* week score strip */
@@ -66,12 +67,13 @@ body { background:var(--bg); color:var(--text); font-family:-apple-system,BlinkM
 .wk-score .side.a { background:rgba(74,222,128,.07); }
 .wk-score .side.g { background:rgba(192,132,252,.08); }
 .wk-score .side.x { background:rgba(226,232,240,.06); }
+.wk-score .side.m { background:rgba(244,114,182,.07); }
 /* four or more players: 2-column grid of tiles instead of one strip */
 .wk-score.grid { display:grid; grid-template-columns:1fr 1fr; gap:6px; border:none; border-radius:0; overflow:visible; }
 .wk-score.grid .side { border:1px solid var(--border); border-radius:12px; }
 .wk-score .side.winner { box-shadow:inset 0 0 0 2px var(--accent); }
 .s-name { font-size:11px; font-weight:800; margin-bottom:2px; }
-.side.b .s-name { color:#7fb1ff; } .side.c .s-name { color:var(--accent); } .side.a .s-name { color:var(--green); } .side.g .s-name { color:#c084fc; } .side.x .s-name { color:#e2e8f0; }
+.side.b .s-name { color:#7fb1ff; } .side.c .s-name { color:var(--accent); } .side.a .s-name { color:var(--green); } .side.g .s-name { color:#c084fc; } .side.x .s-name { color:#e2e8f0; } .side.m .s-name { color:#f472b6; }
 .s-eur { font-size:20px; font-weight:800; font-variant-numeric:tabular-nums; }
 /* game sections */
 .g-sec { margin-bottom:16px; }
@@ -85,6 +87,7 @@ body { background:var(--bg); color:var(--text); font-family:-apple-system,BlinkM
 .chip.a { background:rgba(74,222,128,.16); color:var(--green); }
 .chip.g { background:rgba(192,132,252,.18); color:#c084fc; }
 .chip.x { background:rgba(226,232,240,.16); color:#e2e8f0; }
+.chip.m { background:rgba(244,114,182,.16); color:#f472b6; }
 .t-nums { flex:1; font-size:14px; font-weight:600; letter-spacing:.5px; font-variant-numeric:tabular-nums; }
 .t-nums .dim { color:var(--muted); font-weight:500; }
 .t-nums.missing { color:var(--muted); font-style:italic; font-weight:400; font-size:13px; }
@@ -133,6 +136,7 @@ dialog h3 { font-size:17px; margin-bottom:14px; }
 .seg button.on.a { background:var(--green); color:#06301a; }
 .seg button.on.g { background:#c084fc; color:#2a0a4a; }
 .seg button.on.x { background:#e2e8f0; color:#111827; }
+.seg button.on.m { background:#f472b6; color:#3b0a24; }
 .seg.players { flex-wrap:wrap; }
 .seg.players button { flex:1 0 30%; }
 .err { color:var(--red); font-size:12px; margin-top:6px; min-height:15px; }
@@ -143,7 +147,7 @@ dialog h3 { font-size:17px; margin-bottom:14px; }
 </head>
 <body>
 <div class="header">
-  <div class="header-sub">Wöchentliches Duell · Bernd &amp; 4 KIs</div>
+  <div class="header-sub">Wöchentliches Duell · Bernd &amp; 5 KIs</div>
   <div class="header-title">🎰 Lotto-Duell</div>
 </div>
 
@@ -193,8 +197,9 @@ const GAME_NAMES = { lotto:'6aus49', gs:'Glücksspirale', ej:'Eurojackpot' };
 // Astra = ChatGPT (from week 6, 7.9.2026); Gemini + Grok join in week 7 (14.9.2026).
 // Bernd played weeks 1–6 himself and from week 7 on only buys the tickets — he stays
 // last in the order and keeps his history in the overall standings.
-const PLAYERS = { C:'Claude', A:'Astra', G:'Gemini', X:'Grok', B:'Bernd' };
-const PLAYER_ORDER = ['A', 'C', 'G', 'X', 'B']; // alphabetical from week 7 (Bernd's wish), Bernd last
+// Muse joins in week 21 (Spielwoche ab Mo 21.12.2026).
+const PLAYERS = { C:'Claude', A:'Astra', G:'Gemini', X:'Grok', M:'Muse', B:'Bernd' };
+const PLAYER_ORDER = ['A', 'C', 'G', 'X', 'M', 'B']; // alphabetical from week 7 (Bernd's wish), Bernd last
 
 /* ---------- prize tables: [amount, isEstimate] ---------- */
 const Q49 = {1:[10000000,true],2:[600000,true],3:[10000,true],4:[3500,true],5:[190,true],6:[42,true],7:[21,true],8:[11,true],9:[6,false]};
@@ -212,7 +217,7 @@ let state = load();
 // marks the newest seed block: a save that has already seen it is left untouched, so
 // manual edits stay authoritative — but a newer seed (e.g. the next Spielwoche) is
 // applied once on every install, including the phone. Bump it when adding a seed block.
-const SEED_VERSION = 21; // week 20 seed (15.12.2026, all five players) + late receipts
+const SEED_VERSION = 22; // week 21 seed (20.12.2026, six players incl. Muse)
 (function migrate() {
   let changed = false;
   for (const w of state.weeks) {
@@ -1006,6 +1011,52 @@ const SEED_VERSION = 21; // week 20 seed (15.12.2026, all five players) + late r
       add(6.30);
     }
   }
+  // --- Week 21 (Spielwoche ab Mo 21.12.2026), v38 — four Lotto24 orders of 20.12.2026:
+  // 15:17 Claude then Bernd (both GS-Lose came WITH Spiel 77 + Super 6, 10,45 EUR), 15:28 Astra
+  // then Grok, 15:34 Gemini, 15:49 Muse (new sixth player). Eurojackpot DIENSTAG 22.12.,
+  // 6aus49 Mi 23.12. only, GS Sa 26.12. Claude's GS wish was 7927042; receipt 7927024 counts.
+  // Stake 128,70 EUR (Claude 23,85, Bernd 26,05, Astra/Gemini/Grok/Muse 19,70).
+  {
+    let w21 = state.weeks.find(w => w.start === '2026-12-21');
+    if (!w21) {
+      w21 = { id:uid(), start:'2026-12-21', stake:0, tickets:[],
+        results:{ sa49:{nums:[],sz:null}, mi49:{nums:[],sz:null}, s77sa:'', s6sa:'', s77mi:'', s6mi:'', gs:{k1:'',k2:'',k3:'',k4:'',k5:'',k6a:'',k6b:'',k7a:'',k7b:''}, ej:{nums:[],euros:[]}, ejdi:{nums:[],euros:[]} },
+        overrides:{} };
+      state.weeks.push(w21); changed = true;
+    }
+    const add = price => { w21.stake = Math.round((w21.stake + price) * 100) / 100; changed = true; };
+    const lotto21 = [
+      ['C', '3779280', 0, [[5,9,15,21,34,46],[11,15,17,25,27,28],[11,21,29,39,43,49],[5,21,23,28,43,46]]],
+      ['B', '2165163', 3, [[6,11,12,24,28,32],[12,17,18,26,27,38],[25,27,31,32,40,41],[24,26,31,32,37,45]]],
+      ['A', '2810559', 9, [[4,13,22,34,41,47],[7,16,25,32,38,49],[2,19,27,35,42,46],[9,14,23,31,39,44]]],
+      ['X', '8830444', 4, [[11,19,27,41,45,49],[12,14,31,33,46,49],[1,16,24,34,38,47],[3,5,10,15,28,46]]],
+      ['G', '5427451', 1, [[4,13,21,29,38,46],[7,15,24,31,42,48],[2,11,19,27,35,44],[9,18,26,33,40,49]]],
+      ['M', '0078527', 7, [[1,21,31,40,45,48],[12,23,24,30,42,49],[14,18,27,36,37,44],[2,5,6,21,34,47]]],
+    ];
+    for (const [p, losnr, sz, felder] of lotto21) {
+      if (w21.tickets.some(t => t.game === 'lotto' && t.losnr === losnr)) continue;
+      felder.forEach((nums, i) => w21.tickets.push({ id:uid(), game:'lotto', player:p, nums, sz, draws:'mi', losnr: i === 0 ? losnr : '', s77:false, s6:false }));
+      add(6.00);
+    }
+    const ej21 = [
+      ['C', [[[3,15,24,39,45],[2,10]], [[12,13,19,33,34],[3,8]], [[7,19,31,33,42],[1,4]]]],                         // Losnr 5013153
+      ['B', [[[9,18,28,30,37],[2,3]], [[14,19,28,36,37],[4,11]], [[21,27,28,34,37],[3,5]], [[19,25,26,28,43],[2,9]]]], // Losnr 8095799
+      ['A', [[[6,17,28,37,48],[3,11]], [[11,21,33,40,50],[5,9]], [[3,15,26,36,45],[2,12]]]],                          // Losnr 4459914
+      ['X', [[[27,28,40,48,50],[1,8]], [[8,22,32,35,45],[6,11]], [[2,6,8,10,48],[1,8]]]],                             // Losnr 2159757
+      ['G', [[[5,14,23,36,47],[3,10]], [[8,17,28,39,50],[1,7]], [[12,20,31,41,45],[5,11]]]],                          // Losnr 2831323
+      ['M', [[[15,32,37,42,47],[4,10]], [[13,14,34,42,47],[7,12]], [[1,25,31,35,46],[7,8]]]],                         // Losnr 6181016
+    ];
+    for (const [p, rows] of ej21) {
+      if (w21.tickets.some(t => t.game === 'ej' && t.player === p && t.nums.join() === rows[0][0].join())) continue;
+      for (const [nums, euros] of rows) w21.tickets.push({ id:uid(), game:'ej', player:p, nums, euros, draws:'di' });
+      add(0.80 + 2.20 * rows.length);
+    }
+    for (const [p, losnr, extras] of [['C','7927024',true], ['B','9224185',true], ['A','7384196',false], ['X','2856722',false], ['G','4829163',false], ['M','1323078',false]]) {
+      if (w21.tickets.some(t => t.game === 'gs' && t.losnr === losnr)) continue;
+      w21.tickets.push({ id:uid(), game:'gs', player:p, losnr, share:1, s77:extras, s6:extras });
+      add(extras ? 10.45 : 6.30);
+    }
+  }
   if (state.seedVersion !== SEED_VERSION) { state.seedVersion = SEED_VERSION; changed = true; }
   if (changed) localStorage.setItem(LS_KEY, JSON.stringify(state));
 })();
@@ -1628,7 +1679,7 @@ async function fetchResults(manual) {
 }
 
 // self-update: when a newer app version is published, clear caches and reload once
-const APP_VERSION = 37;
+const APP_VERSION = 38;
 async function checkUpdate() {
   try {
     const v = (await (await fetch('version.json?t=' + Date.now(), { cache:'no-store' })).json()).v;
